@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>下班確認儀表板</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #1e1e1e; color: #fff; padding: 20px; }
+    h1 { font-size: 24px; text-align: center; margin-bottom: 20px; color: #4CAF50; }
+    .card { background-color: #2d2d2d; border-radius: 12px; padding: 15px; margin-bottom: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+    .card h2 { font-size: 18px; margin-top: 0; color: #ffeb3b; border-bottom: 1px solid #444; padding-bottom: 8px; }
+    .alert { background-color: #f44336; padding: 10px; border-radius: 8px; font-weight: bold; display: none; margin-top: 10px; }
+    ul { padding-left: 20px; line-height: 1.8; }
+    .highlight { color: #ff9800; font-weight: bold; font-size: 1.1em; list-style-type: none; margin-left: -20px; margin-bottom: 10px;}
+    .weather-status { font-size: 1.2em; margin-bottom: 5px; }
+  </style>
+</head>
+<body>
+
+  <h1>❰ 準備下班 ❱！</h1>
+
+  <div class="card">
+    <h2>☑ 下班提醒!!!</h2>
+    <ul id="bring-list">
+      <li>載入提醒中...</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>☁ 天氣狀況 (竹南)</h2>
+    <div id="weather-info">載入天氣中...</div>
+    <div id="rain-alert" class="alert">⛈︎ 外面正在下雨，注意行車安全！</div>
+  </div>
+
+  <div class="card">
+    <h2>⛟ 即時油價與趨勢</h2>
+    <div id="gas-info">分析本週油價趨勢中...</div>
+  </div>
+
+  <div class="card">
+    <h2>$ 購物清單</h2>
+    <ul id="shopping-list">
+      <li>讀取清單中...</li>
+    </ul>
+  </div>
+
+  <script>
+    // --- 設定區 ---
+    const gasApiUrl = "https://script.google.com/macros/s/AKfycbwwti4nGcvd0lA_FM61RJFkbtwtJISaO_dkVGjEMCdCftyA3h_uyR_aiT29Awf7Yhby0Q/exec"; 
+
+    // 竹南鎮天氣 API
+    const weatherUrl = "https://api.open-meteo.com/v1/forecast?latitude=24.685&longitude=120.873&current_weather=true&timezone=Asia/Taipei";
+
+    function updateBringList(weatherCode) {
+      const bringList = document.getElementById('bring-list');
+      let itemsHTML = '<li class="highlight">記得打卡! 記得打卡! 記得打卡!</li>';
+      itemsHTML += '<li>手機、錢包、鑰匙、識別證</li>';
+      itemsHTML += '<li>鍵盤、滑鼠電源</li>';
+      itemsHTML += '<li>水壺記得帶</li>';
+
+      if (weatherCode && weatherCode >= 50) {
+        itemsHTML += '<li style="color: #4fc3f7;">⛆ 外面正在下雨，確認雨傘拿了沒！</li>';
+        itemsHTML += '<li style="color: #4fc3f7;">☂ 為避免淋濕，可先穿上雨衣再離開。</li>';
+      }
+      bringList.innerHTML = itemsHTML;
+    }
+
+    // 抓取購物清單與油價預測
+    fetch(gasApiUrl)
+      .then(response => response.json())
+      .then(data => {
+        const listElement = document.getElementById('shopping-list');
+        listElement.innerHTML = ''; 
+        if(data.shoppingList.length === 0) {
+          listElement.innerHTML = '<li>今日無待購物品</li>';
+        } else {
+          data.shoppingList.forEach(item => {
+            let li = document.createElement('li');
+            li.textContent = item;
+            listElement.appendChild(li);
+          });
+        }
+
+        const gasDiv = document.getElementById('gas-info');
+        const gas95 = data.gasData.price95;
+        const predict = data.gasData.prediction; 
+
+        let gasHtml = `目前 95 無鉛：<strong>${gas95}</strong> 元/公升<br>下週趨勢：<strong>${predict}</strong><br>`;
+
+        if(predict.includes("漲")) {
+           gasDiv.innerHTML = `🚨 ${gasHtml}<span style="color:#f44336; font-weight:bold;">下週可能會漲，建議順路先加滿！</span>`;
+        } else if (predict.includes("降")) {
+           gasDiv.innerHTML = `📉 ${gasHtml}<span style="color:#4CAF50; font-weight:bold;">下週預計降價，今天先別加！</span>`;
+        } else {
+           gasDiv.innerHTML = `💡 ${gasHtml}目前油價無明顯漲跌，視油表情況補充。`;
+        }
+      })
+      .catch(err => {
+        document.getElementById('shopping-list').innerHTML = '<li>⚠️ 資料讀取失敗，請確認是否已在 Apps Script 完成「審查權限」授權</li>';
+        document.getElementById('gas-info').innerHTML = '油價讀取失敗';
+      });
+
+    // 抓取天氣並觸發防呆清單
+    fetch(weatherUrl)
+      .then(response => response.json())
+      .then(data => {
+        const temp = data.current_weather.temperature;
+        const weatherCode = data.current_weather.weathercode;
+        
+        // 判斷是否下雨 (WMO 代碼 50 以上皆為降水相關)
+        const isRaining = weatherCode >= 50;
+        const rainText = isRaining ? '<span style="color:#4fc3f7;">🌧️ 是 (下雨中)</span>' : '<span style="color:#4CAF50;">❌ 否 (沒下雨)</span>';
+
+        document.getElementById('weather-info').innerHTML = `
+          <div class="weather-status">是否下雨：<strong>${rainText}</strong></div>
+          <div>目前氣溫：${temp}°C</div>
+        `;
+
+        if(isRaining) {
+          document.getElementById('rain-alert').style.display = 'block';
+        }
+        updateBringList(weatherCode);
+      })
+      .catch(err => {
+        document.getElementById('weather-info').innerHTML = '無法取得即時天氣資訊';
+        updateBringList(null);
+      });
+  </script>
+</body>
+</html>
